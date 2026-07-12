@@ -251,11 +251,14 @@ router.put("/dashboard/controls", async (req, res) => {
 });
 
 router.post("/dashboard/analyze", async (_req, res) => {
-  const existing = await readJson<UserControlsFile>(USER_CONTROLS_PATH);
+  const [existing, state] = await Promise.all([
+    readJson<UserControlsFile>(USER_CONTROLS_PATH),
+    readJson<DashboardStateFile>(DASHBOARD_STATE_PATH),
+  ]);
 
   if (!existing) {
     const data = AnalyzeNextCandleResponse.parse({
-      status: "timeout",
+      status: "error",
       requestId: randomUUID(),
       symbol: "",
       timeframe: "",
@@ -263,7 +266,33 @@ router.post("/dashboard/analyze", async (_req, res) => {
       signal: null,
       confidence: null,
       reasons: [],
-      message: "The trading bot is not running yet.",
+      message: "The trading bot has not started yet. Start the 'Trading Signal Bot' workflow and wait for it to come online.",
+      timestamp: null,
+    });
+    res.json(data);
+    return;
+  }
+
+  // Fast-fail if bot is not sending heartbeats — avoids a guaranteed 15 s timeout
+  // that confuses the user when the bot is simply offline or missing its secrets.
+  let botOnline = false;
+  if (state?.bot?.lastHeartbeatAt && state?.bot?.pollIntervalSeconds > 0) {
+    const lastMs = new Date(state.bot.lastHeartbeatAt).getTime();
+    const staleAfterMs = state.bot.pollIntervalSeconds * HEARTBEAT_STALE_MULTIPLIER * 1000;
+    botOnline = Date.now() - lastMs < staleAfterMs;
+  }
+
+  if (!botOnline) {
+    const data = AnalyzeNextCandleResponse.parse({
+      status: "error",
+      requestId: randomUUID(),
+      symbol: existing.pair,
+      timeframe: existing.timeframe,
+      price: null,
+      signal: null,
+      confidence: null,
+      reasons: [],
+      message: "The trading bot is offline. Start the 'Trading Signal Bot' workflow (it needs TWELVEDATA_API_KEY, TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets to run).",
       timestamp: null,
     });
     res.json(data);

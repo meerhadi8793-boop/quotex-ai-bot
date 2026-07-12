@@ -14,7 +14,7 @@ from pathlib import Path
 # Allow `import src.xxx` when run as `python main.py` from this directory.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from src.config import ConfigError, SignalConfig, load_config
+from src.config import AppConfig, ConfigError, SignalConfig, load_config
 from src.data.twelvedata_client import TwelveDataClient, TwelveDataError
 from src.notifier.telegram import TelegramNotifier, format_signal_message, format_status_message
 from src.risk.manager import RiskManager
@@ -255,12 +255,34 @@ def service_analyze_request(
     logger.info("Analyze request %s serviced: %s %s -> %s", request_id, symbol, timeframe, signal.direction)
 
 
+def _wait_for_config() -> "AppConfig":
+    """Retry config loading until all required secrets are present.
+
+    This keeps the workflow process alive so that:
+    - The dashboard can show a meaningful "offline / waiting for secrets" status.
+    - The bot auto-starts the moment secrets are added without needing a manual restart.
+    """
+    dashboard = DashboardStateStore()
+    attempt = 0
+    while True:
+        try:
+            return load_config()
+        except ConfigError as exc:
+            attempt += 1
+            msg = str(exc)
+            logger.error("Configuration missing (attempt %d) — will retry in 30 s: %s", attempt, msg)
+            # Push "offline" state so the dashboard shows a clear reason instead
+            # of just a stale heartbeat.
+            try:
+                dashboard.record_twelvedata_error(f"Bot offline — {msg}")
+                dashboard.record_telegram_error(f"Bot offline — {msg}")
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(30)
+
+
 def main() -> None:
-    try:
-        cfg = load_config()
-    except ConfigError as exc:
-        logger.error("Configuration error: %s", exc)
-        sys.exit(1)
+    cfg = _wait_for_config()
 
     client = TwelveDataClient(cfg.twelvedata_api_key)
     notifier = TelegramNotifier(cfg.telegram_bot_token, cfg.telegram_chat_id)
