@@ -21,7 +21,9 @@ timeframe: "5min"
 poll_interval_seconds: 60
 
 # How many historical candles to fetch each cycle (needed for indicator warm-up).
-candles_lookback: 150
+# Must comfortably exceed the EMA 200 period below or EMA200 (and anything
+# gated on it) will stay NaN and no signal will ever fire.
+candles_lookback: 300
 
 # --- Indicator settings ------------------------------------------------------
 indicators:
@@ -30,8 +32,9 @@ indicators:
     oversold: 30
     overbought: 70
   ema:
-    fast_period: 9
-    slow_period: 21
+    fast_period: 20   # EMA 20 — short-term trend
+    slow_period: 50   # EMA 50 — medium-term trend
+    long_period: 200  # EMA 200 — major trend filter
   macd:
     fast_period: 12
     slow_period: 26
@@ -39,15 +42,33 @@ indicators:
   bollinger:
     period: 20
     std_dev: 2.0
+  atr:
+    period: 14
+  adx:
+    period: 14
+    # ADX below this is considered a choppy/ranging market — trend-following
+    # confirmations (SuperTrend/EMA stack/BOS) are given less weight below it.
+    trend_threshold: 20
+  supertrend:
+    period: 10
+    multiplier: 3.0
+  stoch_rsi:
+    period: 14
+    k_period: 3
+    d_period: 3
+    oversold: 20
+    overbought: 80
 
 # --- Signal engine ------------------------------------------------------------
 signals:
   # Minimum confidence (0-100) required before an alert is sent.
+  # Below this, the bot reports "NO HIGH CONFIDENCE TRADE" instead of a signal.
   min_confidence: 65
   # Require at least one confirmed candlestick pattern to fire a signal.
   require_pattern_confirmation: false
-  # Minimum number of indicators that must agree on direction.
-  min_indicator_agreement: 3
+  # Minimum number of the ~20 confluence checks (indicators, structure,
+  # patterns) that must agree on the same direction before a signal fires.
+  min_indicator_agreement: 8
 
 # --- Risk management ----------------------------------------------------------
 risk:

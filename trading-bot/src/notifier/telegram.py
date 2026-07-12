@@ -63,21 +63,31 @@ class TelegramNotifier:
 
 
 def format_signal_message(symbol: str, timeframe: str, signal, trade_plan) -> str:
-    """Build a compact, mobile-readable Markdown alert."""
+    """Build a compact, mobile-readable Markdown alert covering the full
+    return contract: direction, confidence, price, entry, trend, risk,
+    reasons, and a next-candle read.
+    """
     arrow = "\U0001F7E2 BUY" if signal.direction == "BUY" else "\U0001F534 SELL"
     lines = [
         f"*{arrow}  —  {symbol}*  ({timeframe})",
         f"Confidence: *{signal.confidence:.0f}%*",
         f"Price: `{signal.snapshot.close:.5f}`",
-        "",
-        "*Why:*",
     ]
-    for reason in signal.reasons[:5]:
+    if getattr(signal, "entry", None) is not None:
+        lines.append(f"Entry: `{signal.entry:.5f}`")
+    if getattr(signal, "trend", None):
+        lines.append(f"Trend: {signal.trend.capitalize()}")
+
+    lines += ["", "*Why:*"]
+    for reason in signal.reasons[:6]:
         lines.append(f"• {reason}")
 
     if signal.patterns:
         pattern_names = ", ".join(sorted({p.name for p in signal.patterns}))
         lines.append(f"• Pattern(s): {pattern_names}")
+
+    if getattr(signal, "risk", None):
+        lines += ["", f"*Risk:* {signal.risk}"]
 
     if trade_plan is not None:
         lines += [
@@ -87,6 +97,9 @@ def format_signal_message(symbol: str, timeframe: str, signal, trade_plan) -> st
             f"Stop-loss: `{trade_plan.stop_loss_price:.5f}`",
             f"Take-profit: `{trade_plan.take_profit_price:.5f}`",
         ]
+
+    if getattr(signal, "next_candle", None):
+        lines += ["", f"*Next candle:* {signal.next_candle}"]
 
     lines += [
         "",

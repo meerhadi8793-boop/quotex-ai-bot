@@ -38,13 +38,24 @@ class IndicatorConfig:
     rsi_period: int
     rsi_oversold: float
     rsi_overbought: float
-    ema_fast_period: int
-    ema_slow_period: int
+    ema_fast_period: int  # EMA 20 (short-term trend)
+    ema_slow_period: int  # EMA 50 (medium-term trend)
+    ema_long_period: int  # EMA 200 (major trend filter)
     macd_fast_period: int
     macd_slow_period: int
     macd_signal_period: int
     bollinger_period: int
     bollinger_std_dev: float
+    atr_period: int = 14
+    adx_period: int = 14
+    adx_trend_threshold: float = 20.0
+    supertrend_period: int = 10
+    supertrend_multiplier: float = 3.0
+    stoch_rsi_period: int = 14
+    stoch_rsi_k_period: int = 3
+    stoch_rsi_d_period: int = 3
+    stoch_rsi_oversold: float = 20.0
+    stoch_rsi_overbought: float = 80.0
 
 
 @dataclass
@@ -94,17 +105,33 @@ def load_config(path: Path = CONFIG_PATH) -> AppConfig:
         risk_raw = raw["risk"]
         telegram_raw = raw.get("telegram", {})
 
+        atr_raw = indicators_raw.get("atr", {})
+        adx_raw = indicators_raw.get("adx", {})
+        supertrend_raw = indicators_raw.get("supertrend", {})
+        stoch_rsi_raw = indicators_raw.get("stoch_rsi", {})
+
         indicators = IndicatorConfig(
             rsi_period=int(indicators_raw["rsi"]["period"]),
             rsi_oversold=float(indicators_raw["rsi"]["oversold"]),
             rsi_overbought=float(indicators_raw["rsi"]["overbought"]),
             ema_fast_period=int(indicators_raw["ema"]["fast_period"]),
             ema_slow_period=int(indicators_raw["ema"]["slow_period"]),
+            ema_long_period=int(indicators_raw["ema"].get("long_period", 200)),
             macd_fast_period=int(indicators_raw["macd"]["fast_period"]),
             macd_slow_period=int(indicators_raw["macd"]["slow_period"]),
             macd_signal_period=int(indicators_raw["macd"]["signal_period"]),
             bollinger_period=int(indicators_raw["bollinger"]["period"]),
             bollinger_std_dev=float(indicators_raw["bollinger"]["std_dev"]),
+            atr_period=int(atr_raw.get("period", 14)),
+            adx_period=int(adx_raw.get("period", 14)),
+            adx_trend_threshold=float(adx_raw.get("trend_threshold", 20.0)),
+            supertrend_period=int(supertrend_raw.get("period", 10)),
+            supertrend_multiplier=float(supertrend_raw.get("multiplier", 3.0)),
+            stoch_rsi_period=int(stoch_rsi_raw.get("period", 14)),
+            stoch_rsi_k_period=int(stoch_rsi_raw.get("k_period", 3)),
+            stoch_rsi_d_period=int(stoch_rsi_raw.get("d_period", 3)),
+            stoch_rsi_oversold=float(stoch_rsi_raw.get("oversold", 20.0)),
+            stoch_rsi_overbought=float(stoch_rsi_raw.get("overbought", 80.0)),
         )
 
         signals = SignalConfig(

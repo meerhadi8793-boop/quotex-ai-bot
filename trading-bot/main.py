@@ -31,6 +31,23 @@ logger = get_logger("main")
 CONTROLS_CHECK_INTERVAL_SECONDS = 1.0
 
 
+def _min_candles_required(ind_cfg) -> int:
+    """Minimum candle history needed for every indicator (especially EMA 200)
+    to have warmed up, plus a buffer for market-structure swing detection.
+    """
+    longest_period = max(
+        ind_cfg.ema_long_period,
+        ind_cfg.ema_slow_period,
+        ind_cfg.macd_slow_period,
+        ind_cfg.bollinger_period,
+        ind_cfg.atr_period,
+        ind_cfg.adx_period,
+        ind_cfg.supertrend_period,
+        ind_cfg.stoch_rsi_period,
+    )
+    return longest_period + 20
+
+
 def handle_commands(notifier: TelegramNotifier, risk_manager: RiskManager, cfg, dashboard: DashboardStateStore) -> None:
     try:
         commands = notifier.poll_commands()
@@ -75,7 +92,7 @@ def run_cycle(
 
         dashboard.record_twelvedata_success()
 
-        if len(candles) < max(cfg.indicators.bollinger_period, cfg.indicators.macd_slow_period) + 5:
+        if len(candles) < _min_candles_required(cfg.indicators):
             logger.info("Not enough candles yet for %s (%d rows) — skipping.", symbol, len(candles))
             continue
 
@@ -169,7 +186,7 @@ def service_analyze_request(
 
     dashboard.record_twelvedata_success()
 
-    if len(candles) < max(cfg.indicators.bollinger_period, cfg.indicators.macd_slow_period) + 5:
+    if len(candles) < _min_candles_required(cfg.indicators):
         controls.write_result(
             request_id,
             {
@@ -189,6 +206,14 @@ def service_analyze_request(
     enriched = compute_indicators(candles, cfg.indicators)
     signal = evaluate_signal(symbol, enriched, cfg.indicators, override_signals)
     latest_price = float(enriched["close"].iloc[-1]) if len(enriched) else None
+
+    # Surface the full return contract (entry/trend/risk/next candle) as
+    # readable lines ahead of the raw confluence reasons, since the dashboard
+    # only has a single free-text reasons list to render.
+    display_reasons = [
+        line for line in signal.summary_lines()
+        if not line.startswith("Signal:") and not line.startswith("Confidence:")
+    ] + signal.reasons
 
     dashboard.update_pair(
         symbol=symbol,
@@ -222,8 +247,8 @@ def service_analyze_request(
             "price": latest_price,
             "signal": signal.direction,
             "confidence": signal.confidence,
-            "reasons": signal.reasons,
-            "message": None,
+            "reasons": display_reasons,
+            "message": signal.message,
             "timestamp": datetime.now().astimezone().isoformat(),
         },
     )
