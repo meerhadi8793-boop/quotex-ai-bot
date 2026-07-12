@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: dashboard
+    description: Trading signal bot dashboard operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /dashboard/status:
+    get:
+      operationId: getDashboardStatus
+      tags: [dashboard]
+      summary: Get a live snapshot of the trading signal bot
+      description: >
+        Reads the trading bot's persisted state files (written by the Python
+        process) and returns a combined snapshot for the dashboard UI.
+      responses:
+        "200":
+          description: Dashboard snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStatus"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +50,155 @@ components:
           type: string
       required:
         - status
+    ConnectionStatus:
+      type: object
+      properties:
+        connected:
+          type: boolean
+        lastSuccessAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastError:
+          type: string
+          nullable: true
+        lastErrorAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - connected
+        - lastSuccessAt
+        - lastError
+        - lastErrorAt
+    PairStatus:
+      type: object
+      properties:
+        symbol:
+          type: string
+        timeframe:
+          type: string
+        price:
+          type: number
+          nullable: true
+        signal:
+          type: string
+          enum: [BUY, SELL, NONE]
+        confidence:
+          type: number
+        reasons:
+          type: array
+          items:
+            type: string
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - symbol
+        - timeframe
+        - price
+        - signal
+        - confidence
+        - reasons
+        - updatedAt
+    SignalHistoryItem:
+      type: object
+      properties:
+        id:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        symbol:
+          type: string
+        timeframe:
+          type: string
+        direction:
+          type: string
+          enum: [BUY, SELL]
+        confidence:
+          type: number
+        reasons:
+          type: array
+          items:
+            type: string
+      required:
+        - id
+        - timestamp
+        - symbol
+        - timeframe
+        - direction
+        - confidence
+        - reasons
+    DashboardStats:
+      type: object
+      properties:
+        totalSignals:
+          type: integer
+        todaySignals:
+          type: integer
+        todayWins:
+          type: integer
+        todayLosses:
+          type: integer
+        winRate:
+          type: number
+        realizedPnl:
+          type: number
+      required:
+        - totalSignals
+        - todaySignals
+        - todayWins
+        - todayLosses
+        - winRate
+        - realizedPnl
+    DashboardStatus:
+      type: object
+      properties:
+        botOnline:
+          type: boolean
+          description: Whether the bot process has sent a heartbeat within the last two poll intervals.
+        symbols:
+          type: array
+          items:
+            type: string
+        timeframe:
+          type: string
+        pollIntervalSeconds:
+          type: integer
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastHeartbeatAt:
+          type: string
+          format: date-time
+          nullable: true
+        twelvedata:
+          $ref: "#/components/schemas/ConnectionStatus"
+        telegram:
+          $ref: "#/components/schemas/ConnectionStatus"
+        pairs:
+          type: array
+          items:
+            $ref: "#/components/schemas/PairStatus"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/SignalHistoryItem"
+        stats:
+          $ref: "#/components/schemas/DashboardStats"
+      required:
+        - botOnline
+        - symbols
+        - timeframe
+        - pollIntervalSeconds
+        - startedAt
+        - lastHeartbeatAt
+        - twelvedata
+        - telegram
+        - pairs
+        - history
+        - stats
 
