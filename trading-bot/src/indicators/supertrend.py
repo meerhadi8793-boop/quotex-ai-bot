@@ -6,6 +6,7 @@ price closes through the opposite band, per the standard SuperTrend rules.
 """
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from src.indicators.atr import atr
@@ -24,36 +25,36 @@ def supertrend(
     basic_upper = hl2 + multiplier * atr_series
     basic_lower = hl2 - multiplier * atr_series
 
-    final_upper = basic_upper.copy()
-    final_lower = basic_lower.copy()
-    direction = pd.Series(1, index=close.index)
-    line = pd.Series(float("nan"), index=close.index)
+    n = len(close)
+    atr_np = atr_series.to_numpy(dtype=float)
+    bu_np = basic_upper.to_numpy(dtype=float)
+    bl_np = basic_lower.to_numpy(dtype=float)
+    cl_np = close.to_numpy(dtype=float)
 
-    for i in range(len(close)):
-        if i == 0 or pd.isna(atr_series.iloc[i - 1]):
-            final_upper.iloc[i] = basic_upper.iloc[i]
-            final_lower.iloc[i] = basic_lower.iloc[i]
-            direction.iloc[i] = 1
-            line.iloc[i] = final_upper.iloc[i]
+    fu = np.full(n, np.nan)
+    fl = np.full(n, np.nan)
+    direction = np.ones(n, dtype=int)
+    line = np.full(n, np.nan)
+
+    for i in range(n):
+        if i == 0 or np.isnan(atr_np[i - 1]):
+            fu[i] = bu_np[i]
+            fl[i] = bl_np[i]
+            direction[i] = 1
+            line[i] = fu[i]
             continue
 
-        final_upper.iloc[i] = (
-            basic_upper.iloc[i]
-            if basic_upper.iloc[i] < final_upper.iloc[i - 1] or close.iloc[i - 1] > final_upper.iloc[i - 1]
-            else final_upper.iloc[i - 1]
-        )
-        final_lower.iloc[i] = (
-            basic_lower.iloc[i]
-            if basic_lower.iloc[i] > final_lower.iloc[i - 1] or close.iloc[i - 1] < final_lower.iloc[i - 1]
-            else final_lower.iloc[i - 1]
-        )
+        fu[i] = bu_np[i] if (bu_np[i] < fu[i - 1] or cl_np[i - 1] > fu[i - 1]) else fu[i - 1]
+        fl[i] = bl_np[i] if (bl_np[i] > fl[i - 1] or cl_np[i - 1] < fl[i - 1]) else fl[i - 1]
 
-        prev_direction = direction.iloc[i - 1]
-        if prev_direction == 1:
-            direction.iloc[i] = -1 if close.iloc[i] < final_lower.iloc[i] else 1
+        if direction[i - 1] == 1:
+            direction[i] = -1 if cl_np[i] < fl[i] else 1
         else:
-            direction.iloc[i] = 1 if close.iloc[i] > final_upper.iloc[i] else -1
+            direction[i] = 1 if cl_np[i] > fu[i] else -1
 
-        line.iloc[i] = final_lower.iloc[i] if direction.iloc[i] == 1 else final_upper.iloc[i]
+        line[i] = fl[i] if direction[i] == 1 else fu[i]
 
-    return pd.DataFrame({"line": line, "direction": direction})
+    return pd.DataFrame(
+        {"line": line, "direction": direction},
+        index=close.index,
+    )

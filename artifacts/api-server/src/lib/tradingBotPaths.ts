@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 // on-disk location (works whether running from src via tsx or from the
 // bundled dist/index.mjs — both live 3 levels under the repo root).
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(moduleDir, "../../../..");
+const REPO_ROOT = path.resolve(moduleDir, "../../..");
 export const TRADING_BOT_DATA_DIR = path.resolve(REPO_ROOT, "trading-bot/data");
 export const TRADING_BOT_ROOT_DIR = path.resolve(REPO_ROOT, "trading-bot");
 
