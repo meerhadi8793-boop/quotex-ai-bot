@@ -1,36 +1,41 @@
-# [Project name]
+# Quotex AI Trading Signal Bot
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A Python bot that analyzes forex/crypto markets via TwelveData and sends BUY/SELL trading signal alerts to Telegram, for use alongside manual Quotex trading.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- `Trading Signal Bot` workflow — runs `cd trading-bot && python main.py`
+- Required secrets: `TWELVEDATA_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+- Config (non-secret): `trading-bot/config/config.yaml` — symbols, timeframe, indicator periods, risk %, confidence threshold
+- The pnpm workspace (`artifacts/`, `lib/`) is unrelated scaffolding not used by this bot.
 
 ## Stack
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- Python 3.11, pandas/numpy for indicator math, `requests` for TwelveData + Telegram HTTP calls (no heavy SDKs)
+- Indicators implemented by hand: RSI (Wilder smoothing), EMA, MACD, Bollinger Bands
+- Rule-based candlestick pattern detection (engulfing, hammer, shooting star, doji, morning/evening star)
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `trading-bot/main.py` — polling loop entry point
+- `trading-bot/src/config.py` — loads `config/config.yaml` + required env secrets
+- `trading-bot/src/data/twelvedata_client.py` — TwelveData REST client
+- `trading-bot/src/indicators/` — RSI/EMA/MACD/Bollinger
+- `trading-bot/src/patterns/candlestick.py` — pattern detectors
+- `trading-bot/src/signals/engine.py` — combines indicators + patterns into a BUY/SELL/NONE signal with confidence
+- `trading-bot/src/risk/manager.py` — position sizing, SL/TP suggestion, daily loss circuit breaker (state in `trading-bot/state.json`)
+- `trading-bot/src/notifier/telegram.py` — Telegram Bot API sender + `/status /win /loss /resetday` command polling
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Signal-only bot: never places trades or touches Quotex/broker accounts — only reads market data and sends Telegram alerts, by design (risk containment).
+- Indicators are hand-implemented with pandas rather than TA-Lib, to avoid native build dependencies in this environment.
+- API keys/tokens live only in environment secrets, never in `config.yaml`, which holds only non-secret trading parameters.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Watches configured symbols/timeframe, computes RSI/EMA/MACD/Bollinger + candlestick patterns each poll cycle, and sends a formatted Telegram alert (direction, confidence, reasoning, suggested stake/SL/TP) when a signal clears the confidence threshold.
+- Telegram commands: `/status`, `/win`, `/loss`, `/resetday` for tracking daily P&L and the loss circuit breaker.
 
 ## User preferences
 
@@ -38,7 +43,7 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- This is a plain Python workflow, not an "artifact" (no web preview) — start/stop it via the `Trading Signal Bot` workflow, not the artifacts system.
 
 ## Pointers
 

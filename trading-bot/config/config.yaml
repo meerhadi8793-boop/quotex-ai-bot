@@ -1,0 +1,72 @@
+# Non-secret bot configuration.
+# API keys / tokens live in environment secrets (.env / Replit Secrets), never here.
+
+# --- Markets to watch -------------------------------------------------------
+# TwelveData symbol format, e.g. "EUR/USD", "GBP/USD", "BTC/USD".
+# Quotex-style OTC pairs mirror these underlying forex/crypto pairs closely
+# enough that the same signals are useful; adjust to the assets you trade.
+symbols:
+  - "EUR/USD"
+  - "GBP/USD"
+  - "USD/JPY"
+  - "BTC/USD"
+
+# Candle timeframe pulled from TwelveData. One of:
+# 1min, 5min, 15min, 30min, 1h, 4h, 1day
+timeframe: "5min"
+
+# How often (seconds) the bot polls for new candles and re-evaluates signals.
+# Keep this >= the timeframe to avoid re-processing the same candle and to
+# stay within free-tier API rate limits.
+poll_interval_seconds: 60
+
+# How many historical candles to fetch each cycle (needed for indicator warm-up).
+candles_lookback: 150
+
+# --- Indicator settings ------------------------------------------------------
+indicators:
+  rsi:
+    period: 14
+    oversold: 30
+    overbought: 70
+  ema:
+    fast_period: 9
+    slow_period: 21
+  macd:
+    fast_period: 12
+    slow_period: 26
+    signal_period: 9
+  bollinger:
+    period: 20
+    std_dev: 2.0
+
+# --- Signal engine ------------------------------------------------------------
+signals:
+  # Minimum confidence (0-100) required before an alert is sent.
+  min_confidence: 65
+  # Require at least one confirmed candlestick pattern to fire a signal.
+  require_pattern_confirmation: false
+  # Minimum number of indicators that must agree on direction.
+  min_indicator_agreement: 3
+
+# --- Risk management ----------------------------------------------------------
+risk:
+  # Your current account balance, used only to size the *suggested* stake
+  # shown in each alert. Update this as your balance changes.
+  account_balance: 1000.0
+  # Max % of account balance risked on a single suggested trade.
+  max_risk_per_trade_pct: 2.0
+  # Stop trading signals for the rest of the day once cumulative logged
+  # losses reach this % of account balance.
+  max_daily_loss_pct: 6.0
+  # Suggested stop-loss / take-profit distance, expressed as a multiple of
+  # the current Bollinger Band width (a simple volatility proxy).
+  stop_loss_atr_multiplier: 1.0
+  take_profit_atr_multiplier: 1.5
+  # Minimum minutes between two alerts for the *same* symbol, to avoid spam.
+  cooldown_minutes: 15
+
+# --- Telegram formatting -------------------------------------------------------
+telegram:
+  # Send a daily summary message with win/loss tally at this hour (24h, server time).
+  daily_summary_hour: 21
