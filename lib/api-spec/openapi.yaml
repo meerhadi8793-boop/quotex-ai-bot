@@ -41,6 +41,66 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DashboardStatus"
+  /dashboard/controls:
+    get:
+      operationId: getDashboardControls
+      tags: [dashboard]
+      summary: Get the user's current pair/timeframe/confidence selection
+      description: >
+        Returns the persisted control-panel selection so it survives page
+        reloads and new sessions.
+      responses:
+        "200":
+          description: Current controls
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserControls"
+    put:
+      operationId: updateDashboardControls
+      tags: [dashboard]
+      summary: Persist the user's pair/timeframe/confidence selection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserControlsInput"
+      responses:
+        "200":
+          description: Updated controls
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserControls"
+  /dashboard/analyze:
+    post:
+      operationId: analyzeNextCandle
+      tags: [dashboard]
+      summary: Request an on-demand analysis of the next candle for the selected pair/timeframe
+      description: >
+        Asks the running bot process to immediately fetch the latest candle
+        for the currently selected pair/timeframe and evaluate a signal,
+        without waiting for the next scheduled poll cycle.
+      responses:
+        "200":
+          description: Analysis result (or timeout if the bot did not respond in time)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyzeResult"
+  /dashboard/reset:
+    post:
+      operationId: resetDashboardControls
+      tags: [dashboard]
+      summary: Reset the control panel back to the bot's default pair/timeframe/confidence
+      responses:
+        "200":
+          description: Controls reset to defaults
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserControls"
 components:
   schemas:
     HealthStatus:
@@ -201,4 +261,93 @@ components:
         - pairs
         - history
         - stats
+    UserControls:
+      type: object
+      properties:
+        pair:
+          type: string
+          description: TwelveData symbol, e.g. "EUR/USD" or "XAU/USD" for Gold.
+        timeframe:
+          type: string
+          enum: ["1min", "3min", "5min", "15min"]
+        confidenceMin:
+          type: number
+          description: Minimum confidence percentage (70-95) required for a signal to count.
+        isDefault:
+          type: boolean
+          description: True when these controls equal the bot's config.yaml defaults (i.e. nothing overridden yet).
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - pair
+        - timeframe
+        - confidenceMin
+        - isDefault
+        - updatedAt
+    UserControlsInput:
+      type: object
+      properties:
+        pair:
+          type: string
+        timeframe:
+          type: string
+          enum: ["1min", "3min", "5min", "15min"]
+        confidenceMin:
+          type: number
+          minimum: 70
+          maximum: 95
+      required:
+        - pair
+        - timeframe
+        - confidenceMin
+    AnalyzeResult:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ok, timeout, error]
+          description: >
+            "ok" means the bot returned a fresh result, "timeout" means the
+            bot didn't respond in time (still starting up or offline),
+            "error" means the bot reported a failure (e.g. TwelveData error).
+        requestId:
+          type: string
+        symbol:
+          type: string
+        timeframe:
+          type: string
+        price:
+          type: number
+          nullable: true
+        signal:
+          type: string
+          enum: [BUY, SELL, NONE]
+          nullable: true
+        confidence:
+          type: number
+          nullable: true
+        reasons:
+          type: array
+          items:
+            type: string
+        message:
+          type: string
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - status
+        - requestId
+        - symbol
+        - timeframe
+        - price
+        - signal
+        - confidence
+        - reasons
+        - message
+        - timestamp
 

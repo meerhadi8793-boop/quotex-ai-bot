@@ -14,15 +14,21 @@ from pathlib import Path
 # Allow `import src.xxx` when run as `python main.py` from this directory.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from src.config import ConfigError, load_config
+from src.config import ConfigError, SignalConfig, load_config
 from src.data.twelvedata_client import TwelveDataClient, TwelveDataError
 from src.notifier.telegram import TelegramNotifier, format_signal_message, format_status_message
 from src.risk.manager import RiskManager
 from src.signals.engine import compute_indicators, evaluate_signal
 from src.state.dashboard_state import DashboardStateStore
+from src.state.user_controls import UserControlsStore
 from src.utils.logger import get_logger
 
 logger = get_logger("main")
+
+# How often (seconds) the main loop wakes up during its "sleep" window to
+# check for a pending dashboard analyze request. Keeps on-demand requests
+# responsive (a few seconds) without touching the scheduled poll cycle above.
+CONTROLS_CHECK_INTERVAL_SECONDS = 1.0
 
 
 def handle_commands(notifier: TelegramNotifier, risk_manager: RiskManager, cfg, dashboard: DashboardStateStore) -> None:
@@ -112,6 +118,118 @@ def run_cycle(
             logger.error("%s: signal generated but Telegram send failed.", symbol)
 
 
+def service_analyze_request(
+    request: dict,
+    client: TwelveDataClient,
+    notifier: TelegramNotifier,
+    cfg,
+    dashboard: DashboardStateStore,
+    controls: UserControlsStore,
+) -> None:
+    """Handles a single on-demand "Analyze Next Candle" request from the
+    dashboard: fetches the latest candle for the requested pair/timeframe,
+    evaluates a signal using the requested confidence override, and reports
+    the result back through the user controls store for the API server to
+    return to the browser. Sends a Telegram alert on a real BUY/SELL result,
+    reusing the same notifier and formatting as the scheduled cycle. This
+    never touches run_cycle's own cooldown/risk bookkeeping — it's a manual,
+    user-triggered check, not a scheduled alert.
+    """
+    request_id = request["id"]
+    symbol = request["pair"]
+    timeframe = request["timeframe"]
+    confidence_min = float(request["confidenceMin"])
+
+    override_signals = SignalConfig(
+        min_confidence=confidence_min,
+        require_pattern_confirmation=cfg.signals.require_pattern_confirmation,
+        min_indicator_agreement=cfg.signals.min_indicator_agreement,
+    )
+
+    try:
+        candles = client.get_candles(symbol, timeframe, cfg.candles_lookback)
+    except TwelveDataError as exc:
+        logger.error("Analyze request failed to fetch candles for %s: %s", symbol, exc)
+        dashboard.record_twelvedata_error(str(exc))
+        controls.write_result(
+            request_id,
+            {
+                "status": "error",
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "price": None,
+                "signal": None,
+                "confidence": None,
+                "reasons": [],
+                "message": str(exc),
+                "timestamp": datetime.now().astimezone().isoformat(),
+            },
+        )
+        return
+
+    dashboard.record_twelvedata_success()
+
+    if len(candles) < max(cfg.indicators.bollinger_period, cfg.indicators.macd_slow_period) + 5:
+        controls.write_result(
+            request_id,
+            {
+                "status": "error",
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "price": None,
+                "signal": None,
+                "confidence": None,
+                "reasons": [],
+                "message": "Not enough candle history yet for this pair/timeframe.",
+                "timestamp": datetime.now().astimezone().isoformat(),
+            },
+        )
+        return
+
+    enriched = compute_indicators(candles, cfg.indicators)
+    signal = evaluate_signal(symbol, enriched, cfg.indicators, override_signals)
+    latest_price = float(enriched["close"].iloc[-1]) if len(enriched) else None
+
+    dashboard.update_pair(
+        symbol=symbol,
+        timeframe=timeframe,
+        price=latest_price,
+        direction=signal.direction,
+        confidence=signal.confidence,
+        reasons=signal.reasons,
+    )
+
+    if signal.direction != "NONE":
+        message = format_signal_message(symbol, timeframe, signal, None)
+        if notifier.send_message(message):
+            dashboard.record_telegram_success()
+            dashboard.append_signal(
+                symbol=symbol,
+                timeframe=timeframe,
+                direction=signal.direction,
+                confidence=signal.confidence,
+                reasons=signal.reasons,
+            )
+        else:
+            dashboard.record_telegram_error(f"sendMessage failed for {symbol} (manual analyze)")
+
+    controls.write_result(
+        request_id,
+        {
+            "status": "ok",
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "price": latest_price,
+            "signal": signal.direction,
+            "confidence": signal.confidence,
+            "reasons": signal.reasons,
+            "message": None,
+            "timestamp": datetime.now().astimezone().isoformat(),
+        },
+    )
+    logger.info("Analyze request %s serviced: %s %s -> %s", request_id, symbol, timeframe, signal.direction)
+
+
 def main() -> None:
     try:
         cfg = load_config()
@@ -124,6 +242,10 @@ def main() -> None:
     risk_manager = RiskManager(cfg.risk)
     dashboard = DashboardStateStore()
     dashboard.set_bot_config(cfg.symbols, cfg.timeframe, cfg.poll_interval_seconds)
+
+    controls = UserControlsStore()
+    controls.write_defaults(cfg.symbols[0], cfg.timeframe, cfg.signals.min_confidence)
+    last_serviced_request_id: str | None = None
 
     logger.info(
         "Starting trading signal bot | symbols=%s | timeframe=%s | poll=%ss",
@@ -158,7 +280,23 @@ def main() -> None:
 
         elapsed = time.monotonic() - cycle_start
         sleep_for = max(1.0, cfg.poll_interval_seconds - elapsed)
-        time.sleep(sleep_for)
+
+        # Sleep in short increments instead of one long call so a pending
+        # dashboard "Analyze Next Candle" request gets serviced within a
+        # couple seconds instead of waiting for the next scheduled cycle.
+        slept = 0.0
+        while slept < sleep_for:
+            request = controls.pending_request()
+            if request and request.get("id") != last_serviced_request_id:
+                last_serviced_request_id = request["id"]
+                try:
+                    service_analyze_request(request, client, notifier, cfg, dashboard, controls)
+                except Exception:  # noqa: BLE001 - never let a manual request crash the bot
+                    logger.exception("Unhandled error servicing analyze request %s", request.get("id"))
+
+            step = min(CONTROLS_CHECK_INTERVAL_SECONDS, sleep_for - slept)
+            time.sleep(step)
+            slept += step
 
 
 if __name__ == "__main__":
