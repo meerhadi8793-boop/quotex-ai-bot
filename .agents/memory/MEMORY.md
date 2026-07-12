@@ -1,0 +1,1 @@
+- [Telegram bot chat ID setup](telegram-bot-chat-id.md) — sendMessage fails "chat not found" until the user actually messages their bot first; getUpdates then reveals the real chat_id.
