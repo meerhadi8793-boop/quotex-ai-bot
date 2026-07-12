@@ -11,8 +11,8 @@ export interface UserControlsInput {
   pair: string;
   timeframe: UserControlsInputTimeframe;
   /**
-     * @minimum 70
-     * @maximum 95
+     * @minimum 50
+     * @maximum 100
      */
   confidenceMin: number;
 }

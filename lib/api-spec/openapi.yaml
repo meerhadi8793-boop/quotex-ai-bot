@@ -272,7 +272,7 @@ components:
           enum: ["1min", "3min", "5min", "15min"]
         confidenceMin:
           type: number
-          description: Minimum confidence percentage (70-95) required for a signal to count.
+          description: Minimum confidence percentage (50-100) required for a signal to count.
         isDefault:
           type: boolean
           description: True when these controls equal the bot's config.yaml defaults (i.e. nothing overridden yet).
@@ -296,8 +296,8 @@ components:
           enum: ["1min", "3min", "5min", "15min"]
         confidenceMin:
           type: number
-          minimum: 70
-          maximum: 95
+          minimum: 50
+          maximum: 100
       required:
         - pair
         - timeframe

@@ -97,12 +97,12 @@ export default function Home() {
           <div className="flex items-center gap-2 whitespace-nowrap">
             <Globe className="w-4 h-4 text-muted-foreground" />
             <span className="text-muted-foreground hidden md:inline">Data</span>
-            <StatusDot active={status?.twelvedata.connected ?? false} />
+            <StatusDot active={status?.twelvedata?.connected ?? false} />
           </div>
           <div className="flex items-center gap-2 whitespace-nowrap">
             <Wifi className="w-4 h-4 text-muted-foreground" />
             <span className="text-muted-foreground hidden md:inline">Tg</span>
-            <StatusDot active={status?.telegram.connected ?? false} />
+            <StatusDot active={status?.telegram?.connected ?? false} />
           </div>
           <Button
             variant="ghost"
@@ -257,8 +257,8 @@ function ControlsPanel() {
             <span className="font-mono text-sm bg-primary/10 text-primary px-2 py-0.5 rounded">{confidence}%</span>
           </div>
           <Slider
-            min={70}
-            max={95}
+            min={50}
+            max={100}
             step={1}
             value={[confidence]}
             onValueChange={(vals) => setConfidence(vals[0])}
@@ -358,7 +358,7 @@ function AnalyzePanel() {
                   {lastResult.confidence != null && (
                     <div className="text-right space-y-1">
                       <p className="text-xs text-muted-foreground font-mono uppercase">Confidence</p>
-                      <p className="font-mono text-xl font-bold">{lastResult.confidence}%</p>
+                      <p className="font-mono text-xl font-bold">{Number(lastResult.confidence).toFixed(1)}%</p>
                     </div>
                   )}
                 </div>
@@ -468,7 +468,7 @@ function LivePairsPanel({ pairs }: { pairs?: any[] }) {
                   {(!p.signal || p.signal === "NONE") && <span className="text-muted-foreground text-xs font-mono">--</span>}
                 </TableCell>
                 <TableCell className="text-center font-mono text-sm">
-                  {(p.signal === "BUY" || p.signal === "SELL") ? `${p.confidence}%` : "--"}
+                  {(p.signal === "BUY" || p.signal === "SELL") ? `${Number(p.confidence).toFixed(1)}%` : "--"}
                 </TableCell>
                 <TableCell className="hidden md:table-cell text-xs text-muted-foreground max-w-[200px] truncate">
                   {p.reasons?.length ? p.reasons.join(", ") : "--"}
@@ -520,7 +520,7 @@ function HistoryPanel({ history }: { history?: any[] }) {
                     {h.direction}
                   </span>
                 </TableCell>
-                <TableCell className="font-mono text-sm">{h.confidence}%</TableCell>
+                <TableCell className="font-mono text-sm">{Number(h.confidence).toFixed(1)}%</TableCell>
                 <TableCell className="text-xs text-muted-foreground truncate max-w-[150px] md:max-w-[300px]">
                   {h.reasons?.join(" • ")}
                 </TableCell>

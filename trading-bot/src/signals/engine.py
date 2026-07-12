@@ -349,7 +349,7 @@ def evaluate_signal(symbol: str, df_with_indicators: pd.DataFrame, ind_cfg: Indi
     base_confidence = (winning_votes / max(applicable, 1)) * 100
     pattern_bonus = 8 if has_pattern_confirmation else 0
     structure_bonus = 8 if structure.bos == ("bullish" if direction == "BUY" else "bearish") else 0
-    confidence = min(100.0, base_confidence + pattern_bonus + structure_bonus)
+    confidence = round(min(100.0, base_confidence + pattern_bonus + structure_bonus), 1)
 
     if confidence < sig_cfg.min_confidence:
         return _no_trade(

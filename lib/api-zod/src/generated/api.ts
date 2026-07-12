@@ -76,7 +76,7 @@ export const GetDashboardStatusResponse = zod.object({
 export const GetDashboardControlsResponse = zod.object({
   "pair": zod.string().describe('TwelveData symbol, e.g. \"EUR\/USD\" or \"XAU\/USD\" for Gold.'),
   "timeframe": zod.enum(['1min', '3min', '5min', '15min']),
-  "confidenceMin": zod.number().describe('Minimum confidence percentage (70-95) required for a signal to count.'),
+  "confidenceMin": zod.number().describe('Minimum confidence percentage (50-100) required for a signal to count.'),
   "isDefault": zod.boolean().describe('True when these controls equal the bot\'s config.yaml defaults (i.e. nothing overridden yet).'),
   "updatedAt": zod.coerce.date().nullable()
 })
@@ -85,8 +85,8 @@ export const GetDashboardControlsResponse = zod.object({
 /**
  * @summary Persist the user's pair/timeframe/confidence selection
  */
-export const updateDashboardControlsBodyConfidenceMinMin = 70;
-export const updateDashboardControlsBodyConfidenceMinMax = 95;
+export const updateDashboardControlsBodyConfidenceMinMin = 50;
+export const updateDashboardControlsBodyConfidenceMinMax = 100;
 
 
 
@@ -99,7 +99,7 @@ export const UpdateDashboardControlsBody = zod.object({
 export const UpdateDashboardControlsResponse = zod.object({
   "pair": zod.string().describe('TwelveData symbol, e.g. \"EUR\/USD\" or \"XAU\/USD\" for Gold.'),
   "timeframe": zod.enum(['1min', '3min', '5min', '15min']),
-  "confidenceMin": zod.number().describe('Minimum confidence percentage (70-95) required for a signal to count.'),
+  "confidenceMin": zod.number().describe('Minimum confidence percentage (50-100) required for a signal to count.'),
   "isDefault": zod.boolean().describe('True when these controls equal the bot\'s config.yaml defaults (i.e. nothing overridden yet).'),
   "updatedAt": zod.coerce.date().nullable()
 })
@@ -129,7 +129,7 @@ export const AnalyzeNextCandleResponse = zod.object({
 export const ResetDashboardControlsResponse = zod.object({
   "pair": zod.string().describe('TwelveData symbol, e.g. \"EUR\/USD\" or \"XAU\/USD\" for Gold.'),
   "timeframe": zod.enum(['1min', '3min', '5min', '15min']),
-  "confidenceMin": zod.number().describe('Minimum confidence percentage (70-95) required for a signal to count.'),
+  "confidenceMin": zod.number().describe('Minimum confidence percentage (50-100) required for a signal to count.'),
   "isDefault": zod.boolean().describe('True when these controls equal the bot\'s config.yaml defaults (i.e. nothing overridden yet).'),
   "updatedAt": zod.coerce.date().nullable()
 })
