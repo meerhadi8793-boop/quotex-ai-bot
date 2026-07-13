@@ -1,2 +1,3 @@
 - [Telegram bot chat ID setup](telegram-bot-chat-id.md) — sendMessage fails "chat not found" until the user actually messages their bot first; getUpdates then reveals the real chat_id.
 - [Indicator warm-up vs candle lookback](trading-bot-indicator-warmup.md) — candle fetch window must exceed the longest indicator period (e.g. EMA200) or that indicator silently stays NaN and never fires.
+- [TanStack mutation object in useEffect deps → cascade](tanstack-mutation-deps-cascade.md) — full useMutation object in deps causes infinite PUT flood; use stable mutate fn + update ref before calling mutate.

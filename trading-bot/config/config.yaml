@@ -9,7 +9,6 @@ symbols:
   - "EUR/USD"
   - "GBP/USD"
   - "USD/JPY"
-  - "BTC/USD"
 
 # Candle timeframe pulled from TwelveData. One of:
 # 1min, 5min, 15min, 30min, 1h, 4h, 1day
@@ -18,7 +17,7 @@ timeframe: "5min"
 # How often (seconds) the bot polls for new candles and re-evaluates signals.
 # Keep this >= the timeframe to avoid re-processing the same candle and to
 # stay within free-tier API rate limits.
-poll_interval_seconds: 60
+poll_interval_seconds: 300
 
 # How many historical candles to fetch each cycle (needed for indicator warm-up).
 # Must comfortably exceed the EMA 200 period below or EMA200 (and anything

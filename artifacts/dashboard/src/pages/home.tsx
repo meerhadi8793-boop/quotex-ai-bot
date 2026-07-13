@@ -137,7 +137,13 @@ export default function Home() {
 
 function ControlsPanel() {
   const { data: controlsData, isLoading: isControlsLoading } = useGetDashboardControls();
-  const updateControls = useUpdateDashboardControls();
+  // Destructure only the stable `mutate` function from the mutation hook.
+  // The full mutation object (isPending, isSuccess, etc.) changes identity on
+  // every state change, which — when placed in a useEffect deps array — causes
+  // an infinite cascade: mutate() → mutation state changes → effect re-fires →
+  // lastSaved not yet updated → mutate() again → ... The `mutate` function
+  // itself is guaranteed stable by TanStack Query across renders.
+  const { mutate: mutateControls } = useUpdateDashboardControls();
   const resetControls = useResetDashboardControls();
 
   const [pair, setPair] = useState<string>("");
@@ -145,6 +151,10 @@ function ControlsPanel() {
   const [confidence, setConfidence] = useState<number>(85);
 
   const initialized = useRef(false);
+  // lastSaved tracks what has been (or is being) sent to the server.
+  // initialise confidenceMin to 85 (matches the useState default) so the
+  // debounce-settling window after initialisation doesn't produce a spurious
+  // mismatch before debouncedConfidence has caught up.
   const lastSaved = useRef({ pair: "", timeframe: "1min" as UserControlsInputTimeframe, confidenceMin: 85 });
 
   useEffect(() => {
@@ -152,10 +162,14 @@ function ControlsPanel() {
       setPair(controlsData.pair);
       setTimeframe(controlsData.timeframe as UserControlsInputTimeframe);
       setConfidence(controlsData.confidenceMin);
+      // Keep lastSaved.current.confidenceMin in sync with the current
+      // *debounced* value (85 = useState initial = debouncedConfidence at this
+      // point) so the auto-save effect doesn't fire a spurious PUT during the
+      // 400 ms before debouncedConfidence catches up to controlsData value.
       lastSaved.current = {
         pair: controlsData.pair,
         timeframe: controlsData.timeframe as UserControlsInputTimeframe,
-        confidenceMin: controlsData.confidenceMin,
+        confidenceMin: 85, // matches debouncedConfidence at mount time
       };
       initialized.current = true;
     }
@@ -172,16 +186,21 @@ function ControlsPanel() {
       lastSaved.current.timeframe !== current.timeframe ||
       lastSaved.current.confidenceMin !== current.confidenceMin
     ) {
-      updateControls.mutate({ data: current }, {
-        onSuccess: () => {
-          lastSaved.current = current;
-        },
+      // Update lastSaved BEFORE calling mutate so that if the mutation object
+      // causes this effect to re-run (e.g. isPending state change), the
+      // comparison shows no change and no additional PUT is triggered.
+      lastSaved.current = current;
+      mutateControls({ data: current }, {
         onError: () => {
           toast.error("Failed to save controls");
-        }
+        },
       });
     }
-  }, [pair, timeframe, debouncedConfidence, updateControls]);
+  // mutateControls is a stable function reference (guaranteed by TanStack Query)
+  // so it won't cause spurious re-runs. The full mutation object is intentionally
+  // excluded from deps to prevent the infinite-cascade bug described above.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pair, timeframe, debouncedConfidence]);
 
   const handleReset = () => {
     resetControls.mutate(undefined, {

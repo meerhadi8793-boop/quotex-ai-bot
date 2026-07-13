@@ -15,6 +15,23 @@ class TwelveDataError(RuntimeError):
     """Raised when TwelveData returns an error payload or an unexpected shape."""
 
 
+class TwelveDataRateLimitError(TwelveDataError):
+    """Raised specifically when TwelveData returns HTTP 429 Too Many Requests.
+
+    Callers that want to distinguish rate-limit exhaustion from general
+    network/API failures should catch this subclass first.
+    """
+
+
+def _check_rate_limit(response: requests.Response, context: str) -> None:
+    """Raise TwelveDataRateLimitError if the response is a 429."""
+    if response.status_code == 429:
+        raise TwelveDataRateLimitError(
+            f"TwelveData rate limit exceeded (429) while {context}. "
+            "Reduce request frequency or upgrade your plan."
+        )
+
+
 class TwelveDataClient:
     def __init__(self, api_key: str, timeout_seconds: int = 15):
         self._api_key = api_key
@@ -26,6 +43,9 @@ class TwelveDataClient:
 
         Returns a DataFrame indexed by datetime (ascending, oldest first) with
         columns: open, high, low, close, volume (volume may be NaN for FX pairs).
+
+        Raises TwelveDataRateLimitError on HTTP 429 so callers can apply
+        back-off logic rather than retrying immediately.
         """
         params = {
             "symbol": symbol,
@@ -36,8 +56,11 @@ class TwelveDataClient:
         }
         try:
             response = self._session.get(f"{BASE_URL}/time_series", params=params, timeout=self._timeout)
+            _check_rate_limit(response, f"fetching candles for {symbol}")
             response.raise_for_status()
             payload = response.json()
+        except TwelveDataRateLimitError:
+            raise  # preserve the specific subclass
         except requests.RequestException as exc:
             raise TwelveDataError(f"Network error fetching {symbol}: {exc}") from exc
 
@@ -65,11 +88,69 @@ class TwelveDataClient:
         params = {"symbol": symbol, "apikey": self._api_key}
         try:
             response = self._session.get(f"{BASE_URL}/price", params=params, timeout=self._timeout)
+            _check_rate_limit(response, f"fetching price for {symbol}")
             response.raise_for_status()
             payload = response.json()
+        except TwelveDataRateLimitError:
+            raise
         except requests.RequestException as exc:
             raise TwelveDataError(f"Network error fetching price for {symbol}: {exc}") from exc
 
         if "price" not in payload:
             raise TwelveDataError(f"Unexpected price payload for {symbol}: {payload}")
         return float(payload["price"])
+
+    def get_batch_prices(self, symbols: list[str]) -> dict[str, float]:
+        """Fetch real-time prices for multiple symbols in a single API call.
+
+        TwelveData charges one API credit *per symbol* in the batch, so
+        N symbols cost N credits — not 1.  With 3 symbols and a free-tier cap
+        of 8 credits/minute, callers should limit pre-close passes to 2 per
+        bar (2 × 3 = 6 credits, leaving 2 credits headroom for Analyze clicks).
+
+        Response shapes:
+          1 symbol  →  {"price": "1.08"}
+          N symbols →  {"EUR/USD": {"price": "1.08"}, "GBP/USD": {"price": "1.25"}, ...}
+
+        Returns a dict of {symbol: price} for all symbols that returned a valid
+        price.  Missing or errored symbols are silently omitted so callers can
+        continue with partial data rather than aborting the whole pre-close pass.
+
+        Raises TwelveDataRateLimitError on HTTP 429 so callers can stop
+        pre-close passes immediately rather than retrying into the same limit.
+        """
+        if not symbols:
+            return {}
+
+        params = {"symbol": ",".join(symbols), "apikey": self._api_key}
+        try:
+            # Short timeout — this is a latency-sensitive pre-close call.
+            response = self._session.get(f"{BASE_URL}/price", params=params, timeout=5)
+            _check_rate_limit(response, f"fetching batch prices for {symbols}")
+            response.raise_for_status()
+            payload = response.json()
+        except TwelveDataRateLimitError:
+            raise  # preserve the specific subclass
+        except requests.RequestException as exc:
+            raise TwelveDataError(f"Network error fetching batch prices: {exc}") from exc
+
+        if not isinstance(payload, dict):
+            raise TwelveDataError(f"Unexpected batch price payload: {payload!r}")
+
+        # Single-symbol shortcut: {"price": "1.08345"}
+        if "price" in payload and len(symbols) == 1:
+            try:
+                return {symbols[0]: float(payload["price"])}
+            except (ValueError, TypeError):
+                return {}
+
+        # Multi-symbol: {"EUR/USD": {"price": "..."}, ...}
+        # Some symbols may have {"code": 400, "message": "..."} error entries — skip them.
+        result: dict[str, float] = {}
+        for sym, data in payload.items():
+            if isinstance(data, dict) and "price" in data:
+                try:
+                    result[sym] = float(data["price"])
+                except (ValueError, TypeError):
+                    pass
+        return result
